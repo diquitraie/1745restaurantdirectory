@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Restaurant Directory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f8f7f4; }
+    .btn-glow { transition: box-shadow 0.18s ease, transform 0.15s ease; }
+    /* Sidebar row palette */
+    .sidebar-row { background: #ffffff; color: #2e3a4c; }
+    .sidebar-row:hover { background: #f6f7fb; }
+    .sidebar-row.selected { background: #e9f2ff; }
+    .sidebar-title { color: #2e3a4c; }
+    .sidebar-muted { color: #6b7280; }
+    .sidebar-icon { color: #94a3b8; }
+    /* Notes card palette */
+    .notes-card { background: #fdfdfd; }
+    .notes-list { background: #f9fafb; }
+    .notes-input-card { background: #ffffff; }
+  </style>
+</head>
+<body class="bg-stone-50">
+  <div id="root"></div>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="text/babel">
+const { useState, useMemo, useEffect } = React;
+
+const Icon = ({ label, className, ...rest }) => (
+  <span className={className} style={{display:'inline-block',width:'1.1em',textAlign:'center'}} aria-hidden="true" {...rest}>{label}</span>
+);
+const baseStroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" };
+const Search = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <circle cx="11" cy="11" r="6" />
+    <line x1="16.5" y1="16.5" x2="21" y2="21" />
+  </svg>
+);
+const MapPin = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <path d="M21 10c0 6-9 12-9 12S3 16 3 10a9 9 0 1 1 18 0Z" />
+    <circle cx="12" cy="10" r="2.75" />
+  </svg>
+);
+const ExternalLink = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <path d="M18 13v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    <polyline points="15 3 21 3 21 9" />
+    <line x1="10" y1="14" x2="21" y2="3" />
+  </svg>
+);
+const Building2 = props => <Icon label="🏢" {...props} />;
+const Phone = props => <Icon label="☎️" {...props} />;
+const DollarSign = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <line x1="12" y1="2" x2="12" y2="22" />
+    <path d="M17 5H9a3 3 0 0 0-3 3h0a3 3 0 0 0 3 3h5a3 3 0 1 1 0 6H6" />
+  </svg>
+);
+const Calendar = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <rect x="3.5" y="4.5" width="17" height="16" rx="2.25" />
+    <line x1="16" y1="2.75" x2="16" y2="6" />
+    <line x1="8" y1="2.75" x2="8" y2="6" />
+    <line x1="3.5" y1="10" x2="20.5" y2="10" />
+  </svg>
+);
+const Utensils = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    {/* Fork */}
+    <path d="M5 2v6" />
+    <path d="M7 2v6" />
+    <path d="M9 2v6" />
+    <line x1="5" y1="8" x2="9" y2="8" />
+    <line x1="7" y1="8" x2="7" y2="22" />
+    {/* Spoon */}
+    <path d="M17 4.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z" />
+    <line x1="14.5" y1="7" x2="14.5" y2="22" />
+  </svg>
+);
+const Star = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <polygon points="12 2 15 8.5 22 9.3 17 14.1 18.3 21 12 17.7 5.7 21 7 14.1 2 9.3 9 8.5 12 2" />
+  </svg>
+);
+const X = props => <Icon label="✖" {...props} />;
+
+// Inline SVG icons for action bar (printer / share / more / delete)
+const Printer = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <path d="M6 9V3h12v6" />
+    <rect x="6" y="13" width="12" height="8" rx="1" />
+    <path d="M6 17H5a3 3 0 0 1-3-3v-3a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3h-1" />
+  </svg>
+);
+
+const Share2 = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+  </svg>
+);
+
+const MoreHorizontal = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <circle cx="12" cy="12" r="1.75" />
+    <circle cx="19" cy="12" r="1.75" />
+    <circle cx="5" cy="12" r="1.75" />
+  </svg>
+);
+
+const Trash2 = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+  </svg>
+);
+
+const ChevronRight = props => <Icon label="›" {...props} />;
+const EmptyIcon = ({ className = "", ...props }) => (
+  <span className={className} style={{ display: "inline-block", width: "1em", height: "1em" }} aria-hidden="true" {...props}></span>
+);
+const Filter = props => <EmptyIcon {...props} />;
+const Mail = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <polyline points="3 7 12 12 21 7" />
+  </svg>
+);
+const Plus = props => <Icon label="＋" {...props} />;
+const Send = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <path d="M22 2 11 13" />
+    <path d="M22 2 15 22 11 13 2 9 22 2" />
+  </svg>
+);
+const MessageSquare = ({ className = "", ...props }) => (
+  <svg viewBox="0 0 24 24" className={className} {...baseStroke} {...props}>
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  </svg>
+);
+
+// --- Data Configuration ---
+// Expanded to include user request (approx 228 venues)
+const INITIAL_RESTAURANT_DATA = [
+  // --- PREMIUM / LUXURY (1-29) ---
+  { id: 1, name: "The Modern", address: "9 W 53rd St, Manhattan", cuisine: "New American", leadTime: "6 Months", style: "MoMA Sculpture Garden views; sleek glass.", category: "Premium", cost: "$4,000 min / $200+ pp" },
+  { id: 2, name: "Per Se", address: "10 Columbus Cir, Manhattan", cuisine: "French", leadTime: "5 Months", style: "Iconic 'West Lounge'; 9-course tasting.", category: "Premium", cost: "$425+ pp (Tasting)" },
+  { id: 3, name: "Eleven Madison Park", address: "11 Madison Ave, Manhattan", cuisine: "Plant-Based", leadTime: "6 Months", style: "Art Deco loft; minimalist luxury.", category: "Premium", cost: "$335+ pp" },
+  { id: 4, name: "Daniel", address: "60 E 65th St, Manhattan", cuisine: "French", leadTime: "4 Months", style: "Neoclassical 'Bellecour Room'; elite.", category: "Premium", cost: "$3,000+ min / $200+ pp" },
+  { id: 5, name: "Peak", address: "30 Hudson Yards, Manhattan", cuisine: "American", leadTime: "6 Months", style: "101st floor; 360-degree skyline views.", category: "Premium", cost: "$250+ pp" },
+  { id: 6, name: "Hutong", address: "731 Lexington Ave, Manhattan", cuisine: "Chinese (Northern)", leadTime: "4 Months", style: "1920s Shanghai glam; spicy/refined.", category: "Premium", cost: "$150+ pp" },
+  { id: 7, name: "Cote", address: "16 W 22nd St, Manhattan", cuisine: "Korean Steakhouse", leadTime: "4 Months", style: "'Undercote' speakeasy; high-end beef.", category: "Premium", cost: "$200+ pp" },
+  { id: 8, name: "Masa", address: "10 Columbus Cir, Manhattan", cuisine: "Japanese", leadTime: "6 Months", style: "World's most expensive sushi; Hinoki wood.", category: "Premium", cost: "$750 - $950 pp" },
+  { id: 9, name: "Manhatta", address: "28 Liberty St, Manhattan", cuisine: "American", leadTime: "5 Months", style: "60 floors up; sleek, panoramic, modern.", category: "Premium", cost: "$150+ pp" },
+  { id: 10, name: "The Grill", address: "99 E 52nd St, Manhattan", cuisine: "Steakhouse", leadTime: "5 Months", style: "Seagram Building; mid-century power rooms.", category: "Premium", cost: "$250+ pp" },
+  { id: 11, name: "Nobu 57", address: "40 W 57th St, Manhattan", cuisine: "Japanese", leadTime: "3 Months", style: "Massive teak sculptures; Peruvian-Japanese.", category: "Premium", cost: "$175+ pp" },
+  { id: 12, name: "Gabriel Kreuther", address: "41 W 42nd St, Manhattan", cuisine: "Alsatian / French", leadTime: "4 Months", style: "Bryant Park views; hand-painted storks.", category: "Premium", cost: "$185+ pp" },
+  { id: 13, name: "Le Bernardin", address: "155 W 51st St, Manhattan", cuisine: "Seafood / French", leadTime: "6 Months", style: "Privé room; absolute world-class seafood.", category: "Premium", cost: "$250+ pp" },
+  { id: 14, name: "Jean-Georges", address: "1 Central Park West, Manhattan", cuisine: "French", leadTime: "5 Months", style: "Floor-to-ceiling windows; Central Park views.", category: "Premium", cost: "$300+ pp" },
+  { id: 15, name: "Saga", address: "70 Pine St, Manhattan", cuisine: "Contemporary", leadTime: "5 Months", style: "Art Deco tower; panoramic terraces.", category: "Premium", cost: "$295+ pp" },
+  { id: 16, name: "Aquavit", address: "65 E 55th St, Manhattan", cuisine: "Nordic", leadTime: "3 Months", style: "Minimalist Scandinavian; clean lines.", category: "Premium", cost: "$175+ pp" },
+  { id: 17, name: "Le Pavillon", address: "One Vanderbilt, Manhattan", cuisine: "French", leadTime: "4 Months", style: "Garden oasis in a skyscraper; nature-focused.", category: "Premium", cost: "$200+ pp" },
+  { id: 18, name: "Marea", address: "240 Central Park S, Manhattan", cuisine: "Italian Seafood", leadTime: "3 Months", style: "Chic, high-end pasta and crudo.", category: "Premium", cost: "$175+ pp" },
+  { id: 19, name: "Ai Fiori", address: "400 5th Ave, Manhattan", cuisine: "Italian / French", leadTime: "3 Months", style: "Spiral staircase; elegant hotel setting.", category: "Premium", cost: "$160+ pp" },
+  { id: 20, name: "The Fulton", address: "89 South St, Manhattan", cuisine: "Seafood", leadTime: "3 Months", style: "Waterfront views of Brooklyn Bridge.", category: "Premium", cost: "$150+ pp" },
+  { id: 21, name: "Crown Shy", address: "70 Pine St, Manhattan", cuisine: "New American", leadTime: "3 Months", style: "Open kitchen; high ceilings; FiDi power spot.", category: "Premium", cost: "$165+ pp" },
+  { id: 22, name: "Porter House", address: "10 Columbus Cir, Manhattan", cuisine: "Steakhouse", leadTime: "3 Months", style: "Central Park views; classic American grill.", category: "Premium", cost: "$180+ pp" },
+  { id: 23, name: "Quality Meats", address: "57 W 58th St, Manhattan", cuisine: "Steakhouse", leadTime: "3 Months", style: "Industrial butcher shop chic; rustic luxury.", category: "Premium", cost: "$170+ pp" },
+  { id: 24, name: "Al Coro", address: "85 10th Ave, Manhattan", cuisine: "Italian", leadTime: "4 Months", style: "Former Del Posto space; grand dining room.", category: "Premium", cost: "$250+ pp" },
+  { id: 25, name: "Gramercy Tavern", address: "42 E 20th St, Manhattan", cuisine: "American", leadTime: "4 Months", style: "Historic charm; wood-burning oven.", category: "Premium", cost: "$185+ pp" },
+  { id: 26, name: "Blue Hill", address: "75 Washington Pl, Manhattan", cuisine: "Farm-to-Table", leadTime: "4 Months", style: "Hidden townhouse garden; sustainable.", category: "Premium", cost: "$195+ pp" },
+  { id: 27, name: "The River Café", address: "1 Water St, Brooklyn", cuisine: "American", leadTime: "5 Months", style: "Under the Brooklyn Bridge; romantic views.", category: "Premium", cost: "$200+ pp" },
+  { id: 28, name: "Estiatorio Milos", address: "125 W 55th St, Manhattan", cuisine: "Greek", leadTime: "3 Months", style: "Market-fresh fish display; airy white room.", category: "Premium", cost: "$175+ pp" },
+  { id: 29, name: "Cipriani 42nd St", address: "110 E 42nd St, Manhattan", cuisine: "Italian", leadTime: "6 Months", style: "Grand ballroom; Renaissance style.", category: "Premium", cost: "$300+ pp" },
+  // --- MID-TIER (30-60) ---
+  { id: 30, name: "Rosa Mexicano", address: "9 E 18th St, Manhattan", cuisine: "Mexican", leadTime: "1 Month", style: "Tableside guacamole; reliable corporate.", category: "Mid-Tier", cost: "$60 - $90 pp" },
+  { id: 31, name: "Haidilao", address: "38-18 Main St, Flushing", cuisine: "Hot Pot", leadTime: "2 Weeks", style: "Interactive Hot Pot; great for groups.", category: "Mid-Tier", cost: "$50 - $80 pp" },
+  { id: 32, name: "Havana Central", address: "151 W 46th St, Manhattan", cuisine: "Cuban", leadTime: "1 Month", style: "Ropa Vieja/Mojitos; festive tropical vibe.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 33, name: "Frankies 457 Spuntino", address: "457 Court St, Brooklyn", cuisine: "Italian", leadTime: "3 Months", style: "'Stable' room; rustic Brooklyn favorite.", category: "Mid-Tier", cost: "$85 - $110 pp" },
+  { id: 34, name: "Pera Soho", address: "54 Thompson St, Manhattan", cuisine: "Mediterranean", leadTime: "1 Month", style: "'Star Room'; grilled meats and mezze.", category: "Mid-Tier", cost: "$70 - $100 pp" },
+  { id: 35, name: "Union Square Cafe", address: "101 E 19th St, Manhattan", cuisine: "American", leadTime: "2 Months", style: "Park & 4th Rooms; classic NYC feel.", category: "Mid-Tier", cost: "$100+ pp" },
+  { id: 36, name: "Buddakan", address: "75 9th Ave, Manhattan", cuisine: "Asian Fusion", leadTime: "2 Months", style: "Grand hall; opulent, dark, clubby.", category: "Mid-Tier", cost: "$100 - $150 pp" },
+  { id: 37, name: "Keens Steakhouse", address: "72 W 36th St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Pipe room; historic, wood-paneled.", category: "Mid-Tier", cost: "$100 - $140 pp" },
+  { id: 38, name: "Quality Italian", address: "57 W 57th St, Manhattan", cuisine: "Italian Steakhouse", leadTime: "2 Months", style: "Rustic-industrial; Chicken Parm pizza.", category: "Mid-Tier", cost: "$110+ pp" },
+  { id: 39, name: "Tao Downtown", address: "92 9th Ave, Manhattan", cuisine: "Asian Fusion", leadTime: "2 Months", style: "Giant Buddha; high energy, lounge vibe.", category: "Mid-Tier", cost: "$100 - $130 pp" },
+  { id: 40, name: "L'Artusi", address: "228 W 10th St, Manhattan", cuisine: "Italian", leadTime: "3 Months", style: "Wine cellar room; intimate West Village.", category: "Mid-Tier", cost: "$95 - $125 pp" },
+  { id: 41, name: "Ci Siamo", address: "385 9th Ave, Manhattan", cuisine: "Italian", leadTime: "2 Months", style: "Modern Manhattan West; open fire cooking.", category: "Mid-Tier", cost: "$100+ pp" },
+  { id: 42, name: "The Smith (Nomad)", address: "1150 Broadway, Manhattan", cuisine: "American Brasserie", leadTime: "2 Weeks", style: "Tiled floors; lively, loud, reliable.", category: "Mid-Tier", cost: "$65 - $85 pp" },
+  { id: 43, name: "The Smith (Lincoln Sq)", address: "1900 Broadway, Manhattan", cuisine: "American Brasserie", leadTime: "2 Weeks", style: "Near Lincoln Center; great for large groups.", category: "Mid-Tier", cost: "$65 - $85 pp" },
+  { id: 44, name: "Carmine's (Times Sq)", address: "200 W 44th St, Manhattan", cuisine: "Italian Family Style", leadTime: "2 Weeks", style: "Huge portions; classic Times Square tourist/corp.", category: "Mid-Tier", cost: "$60 - $80 pp" },
+  { id: 45, name: "Carmine's (UWS)", address: "2450 Broadway, Manhattan", cuisine: "Italian Family Style", leadTime: "2 Weeks", style: "The original; bustling family style.", category: "Mid-Tier", cost: "$60 - $80 pp" },
+  { id: 46, name: "Ilili", address: "236 5th Ave, Manhattan", cuisine: "Lebanese", leadTime: "1 Month", style: "High ceilings; mezze and mixed grills.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 47, name: "Boqueria (Soho)", address: "171 Spring St, Manhattan", cuisine: "Spanish Tapas", leadTime: "1 Month", style: "Lively tapas bar; standing room options.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 48, name: "Boqueria (Flatiron)", address: "53 W 19th St, Manhattan", cuisine: "Spanish Tapas", leadTime: "1 Month", style: "Open kitchen; energetic atmosphere.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 49, name: "Lafayette", address: "380 Lafayette St, Manhattan", cuisine: "French Brasserie", leadTime: "2 Months", style: "Grand café style; vaulted ceilings.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 50, name: "The Dutch", address: "131 Sullivan St, Manhattan", cuisine: "American", leadTime: "2 Months", style: "Soho hotspot; oyster bar and rootsy food.", category: "Mid-Tier", cost: "$85 - $115 pp" },
+  { id: 51, name: "Morandi", address: "211 Waverly Pl, Manhattan", cuisine: "Italian", leadTime: "2 Months", style: "Rustic trattoria; brick walls.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 52, name: "Minetta Tavern", address: "113 MacDougal St, Manhattan", cuisine: "French / Steak", leadTime: "3 Months", style: "Historic village tavern; Black Label Burger.", category: "Mid-Tier", cost: "$100 - $140 pp" },
+  { id: 53, name: "Balthazar", address: "80 Spring St, Manhattan", cuisine: "French Brasserie", leadTime: "3 Months", style: "Iconic Soho brasserie; always busy.", category: "Mid-Tier", cost: "$100 - $130 pp" },
+  { id: 54, name: "Pastis", address: "52 Gansevoort St, Manhattan", cuisine: "French", leadTime: "2 Months", style: "Meatpacking classic reborn; lively.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 55, name: "Upland", address: "345 Park Ave S, Manhattan", cuisine: "Californian / Italian", leadTime: "2 Months", style: "Bright, green booths; California vibes.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 56, name: "Park Avenue Summer", address: "360 Park Ave S, Manhattan", cuisine: "Seasonal American", leadTime: "2 Months", style: "Decor changes with the seasons.", category: "Mid-Tier", cost: "$100+ pp" },
+  { id: 57, name: "Smith & Wollensky", address: "49th St & 3rd Ave, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Old school power lunch; green and white.", category: "Mid-Tier", cost: "$110+ pp" },
+  { id: 58, name: "Maloney & Porcelli", address: "37 E 50th St, Manhattan", cuisine: "American", leadTime: "2 Months", style: "Midtown skylight room; corporate staple.", category: "Mid-Tier", cost: "$95 - $125 pp" },
+  { id: 59, name: "Arno Ristorante", address: "141 W 38th St, Manhattan", cuisine: "Italian", leadTime: "1 Month", style: "Garment district classic; quiet and spacious.", category: "Mid-Tier", cost: "$70 - $100 pp" },
+  // --- BUDGET-FRIENDLY (60-90) ---
+  { id: 60, name: "Osteria Cotta", address: "513 Columbus Ave, Manhattan", cuisine: "Italian", leadTime: "1 Month", style: "Upstairs 'Living Room'; cozy wine bar.", category: "Budget-Friendly", cost: "$55 - $75 pp" },
+  { id: 61, name: "Congee Village", address: "100 Allen St, Manhattan", cuisine: "Chinese", leadTime: "1 Month", style: "Wooden 'Huts'; Cantonese soul food.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 62, name: "The Meatball Shop", address: "84 Stanton St, Manhattan", cuisine: "American", leadTime: "1 Month", style: "Casual back rooms; sliders and fun bowls.", category: "Budget-Friendly", cost: "$35 - $50 pp" },
+  { id: 63, name: "Grandma’s Home", address: "56 W 22nd St, Manhattan", cuisine: "Chinese (Hangzhou)", leadTime: "1 Month", style: "Hangzhou homestyle; cozy and affordable.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 64, name: "Saigon Social", address: "172 Orchard St, Manhattan", cuisine: "Vietnamese", leadTime: "1 Month", style: "Trendy Viet-comfort; Bun-Cha and wings.", category: "Budget-Friendly", cost: "$40 - $65 pp" },
+  { id: 65, name: "Ippudo", address: "65 4th Ave, Manhattan", cuisine: "Japanese", leadTime: "1 Month", style: "'The Cave' for private ramen/small plates.", category: "Budget-Friendly", cost: "$35 - $50 pp" },
+  { id: 66, name: "Mala Project", address: "122 1st Ave, Manhattan", cuisine: "Chinese", leadTime: "1 Month", style: "Dry pot; minimalist, custom spicy levels.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 67, name: "Grandma’s Kitchen", address: "Midtown", cuisine: "Chinese", leadTime: "1 Month", style: "Homestyle, family-oriented Cantonese.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 68, name: "Pollo D’Oro", address: "306 Gold St, Brooklyn", cuisine: "Peruvian", leadTime: "1 Month", style: "Downtown Brooklyn; Ceviche and chicken.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 69, name: "Dallas BBQ", address: "241 W 42nd St, Manhattan", cuisine: "BBQ", leadTime: "1 Week", style: "Massive space; frozen drinks; very casual.", category: "Budget-Friendly", cost: "$30 - $45 pp" },
+  { id: 70, name: "Nom Wah Tea Parlor", address: "13 Doyers St, Manhattan", cuisine: "Dim Sum", leadTime: "3 Weeks", style: "Vintage 1920s look; Chinatown classic.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 71, name: "Tacombi", address: "255 Bleecker St, Manhattan", cuisine: "Mexican", leadTime: "2 Weeks", style: "Garage style; taco truck inside; casual.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 72, name: "Pony Bar", address: "1444 1st Ave, Manhattan", cuisine: "Pub / American", leadTime: "2 Weeks", style: "Craft beer focus; casual back area.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 73, name: "John's of Times Square", address: "260 W 44th St, Manhattan", cuisine: "Pizza", leadTime: "2 Weeks", style: "Former church; massive stained glass ceiling.", category: "Budget-Friendly", cost: "$35 - $50 pp" },
+  { id: 74, name: "Wu's Wonton King", address: "165 E Broadway, Manhattan", cuisine: "Chinese", leadTime: "2 Weeks", style: "Round tables; BYOB friendly; roast duck.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 75, name: "Jing Fong", address: "202 Centre St, Manhattan", cuisine: "Dim Sum", leadTime: "2 Weeks", style: "Modern space; carts on weekends.", category: "Budget-Friendly", cost: "$35 - $50 pp" },
+  { id: 76, name: "Golden Unicorn", address: "18 E Broadway, Manhattan", cuisine: "Dim Sum", leadTime: "2 Weeks", style: "Banquet hall style; red and gold decor.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 77, name: "Dos Caminos (Soho)", address: "475 W Broadway, Manhattan", cuisine: "Mexican", leadTime: "2 Weeks", style: "Lively bar scene; modern Mexican.", category: "Budget-Friendly", cost: "$45 - $65 pp" },
+  { id: 78, name: "Dos Caminos (Meatpacking)", address: "675 Hudson St, Manhattan", cuisine: "Mexican", leadTime: "2 Weeks", style: "High energy; cobbled street views.", category: "Budget-Friendly", cost: "$50 - $70 pp" },
+  { id: 79, name: "Serafina", address: "216 W 49th St, Manhattan", cuisine: "Italian", leadTime: "2 Weeks", style: "Crowd pleaser; thin crust pizza.", category: "Budget-Friendly", cost: "$45 - $65 pp" },
+  { id: 80, name: "Tony's Di Napoli", address: "147 W 43rd St, Manhattan", cuisine: "Italian", leadTime: "1 Week", style: "Family style; bustling; huge portions.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 81, name: "Virgil's Real BBQ", address: "152 W 44th St, Manhattan", cuisine: "BBQ", leadTime: "1 Week", style: "Southern style; casual and messy.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 82, name: "Junior's", address: "1515 Broadway, Manhattan", cuisine: "Diner / Bakery", leadTime: "1 Week", style: "Famous cheesecake; retro diner vibe.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 83, name: "Haru Sushi", address: "229 W 43rd St, Manhattan", cuisine: "Japanese", leadTime: "2 Weeks", style: "Reliable sushi; modern interior.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 84, name: "Momofuku Noodle Bar", address: "171 1st Ave, Manhattan", cuisine: "Asian Fusion", leadTime: "3 Weeks", style: "Fried chicken meals; wood panels.", category: "Budget-Friendly", cost: "$45 - $65 pp" },
+  { id: 85, name: "Sweet Chick", address: "178 Ludlow St, Manhattan", cuisine: "Southern", leadTime: "2 Weeks", style: "Chicken and waffles; rustic cool.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 86, name: "Jacob's Pickles", address: "509 Amsterdam Ave, Manhattan", cuisine: "Southern", leadTime: "1 Month", style: "Beer cellar; comfort food overload.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 87, name: "Maison Pickle", address: "2315 Broadway, Manhattan", cuisine: "American", leadTime: "1 Month", style: "French dip sandwiches; prohibition vibe.", category: "Budget-Friendly", cost: "$45 - $65 pp" },
+  { id: 88, name: "Playa Betty's", address: "320 Amsterdam Ave, Manhattan", cuisine: "Cal-Mex", leadTime: "2 Weeks", style: "Surfboard decor; casual tacos.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 89, name: "Katz's Delicatessen", address: "205 E Houston St, Manhattan", cuisine: "Deli", leadTime: "N/A", style: "No private room, but back area for groups.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 90, name: "Rubirosa", address: "235 Mulberry St, Manhattan", cuisine: "Pizza / Italian", leadTime: "1 Month", style: "Dark, cozy; famous vodka pizza.", category: "Budget-Friendly", cost: "$45 - $65 pp" },
+  // --- PREVIOUS ADDITIONS (91-95) ---
+  { id: 91, name: "Mino Brasserie", address: "225 W 12th St, Manhattan", cuisine: "French", leadTime: "1 Month", style: "West Village bistro; cozy and classic.", category: "Mid-Tier", cost: "$105+ pp" },
+  { id: 92, name: "Pil Pil", address: "265 E 78th St, Manhattan", cuisine: "Spanish", leadTime: "1 Month", style: "'Flower Wall' room; Upper East Side gem.", category: "Mid-Tier", cost: "$65+ pp" },
+  { id: 93, name: "SAINT", address: "136 2nd Ave, Manhattan", cuisine: "French", leadTime: "1 Month", style: "'Chandelier Room' or 'Secret Garden'; chic.", category: "Mid-Tier", cost: "$50+ pp" },
+  { id: 94, name: "Avenida Cocina", address: "25 W 38th St, Manhattan", cuisine: "Mexican", leadTime: "3 Weeks", style: "Fun cocktails; festive Midtown atmosphere.", category: "Mid-Tier", cost: "$1,000 Min" },
+  { id: 95, name: "Now or Never", address: "30 Maiden Ln, Manhattan", cuisine: "Cafe / Global", leadTime: "1 Month", style: "Flexible loft space for casual mixers.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  // --- PREVIOUS EXPANSION (96-120) ---
+  { id: 96, name: "Avra Madison", address: "14 E 60th St, Manhattan", cuisine: "Greek Seafood", leadTime: "3 Months", style: "White-tablecloth Greek; airy and upscale.", category: "Premium", cost: "$150+ pp" },
+  { id: 97, name: "Oceans", address: "233 Park Ave S, Manhattan", cuisine: "Seafood", leadTime: "2 Months", style: "Globally inspired seafood; sleek modern design.", category: "Premium", cost: "$125+ pp" },
+  { id: 98, name: "Gallaghers Steakhouse", address: "228 W 52nd St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Theater District classic; glass meat locker.", category: "Premium", cost: "$110+ pp" },
+  { id: 99, name: "The Pool", address: "99 E 52nd St, Manhattan", cuisine: "Seafood", leadTime: "4 Months", style: "Former Four Seasons space; landmark interior.", category: "Premium", cost: "$200+ pp" },
+  { id: 100, name: "The Lobster Club", address: "98 E 53rd St, Manhattan", cuisine: "Japanese", leadTime: "3 Months", style: "Designed by Peter Marino; colorful and bold.", category: "Premium", cost: "$150+ pp" },
+  { id: 101, name: "Osteria Morini", address: "218 Lafayette St, Manhattan", cuisine: "Italian", leadTime: "1 Month", style: "Emilia-Romagna cuisine; rustic farmhouse vibe.", category: "Mid-Tier", cost: "$85 - $110 pp" },
+  { id: 102, name: "L'Amico", address: "849 6th Ave, Manhattan", cuisine: "Italian / American", leadTime: "1 Month", style: "Eventi Hotel; copper oven and industrial chic.", category: "Mid-Tier", cost: "$75 - $100 pp" },
+  { id: 103, name: "Bowery Meat Company", address: "9 E 1st St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Modern steakhouse; clubby downtown feel.", category: "Premium", cost: "$130+ pp" },
+  { id: 104, name: "American Cut", address: "363 Greenwich St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Tribeca deco; glamorous and dark.", category: "Premium", cost: "$140+ pp" },
+  { id: 105, name: "Catch Steak", address: "88 9th Ave, Manhattan", cuisine: "Steakhouse", leadTime: "3 Months", style: "Meatpacking hotspot; high energy and trendy.", category: "Premium", cost: "$150+ pp" },
+  { id: 106, name: "Beauty & Essex", address: "146 Essex St, Manhattan", cuisine: "Global", leadTime: "2 Months", style: "Pawn shop entrance; speakeasy glam.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 107, name: "Cathedrale", address: "112 E 11th St, Manhattan", cuisine: "French-Mediterranean", leadTime: "2 Months", style: "Soaring ceilings; dramatic art installation.", category: "Mid-Tier", cost: "$100 - $130 pp" },
+  { id: 108, name: "Boucherie (West Village)", address: "99 7th Ave S, Manhattan", cuisine: "French", leadTime: "2 Months", style: "Belle Epoque decor; spacious and classic.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 109, name: "Carbone", address: "181 Thompson St, Manhattan", cuisine: "Italian-American", leadTime: "6 Months", style: "Mid-century retro; exclusive and highly sought after.", category: "Premium", cost: "$200+ pp" },
+  { id: 110, name: "Sadelle's", address: "463 W Broadway, Manhattan", cuisine: "Jewish Deli / Brunch", leadTime: "3 Months", style: "Soho grand cafe; brick walls and high ceilings.", category: "Mid-Tier", cost: "$100+ pp" },
+  { id: 111, name: "Sant Ambroeus (Soho)", address: "265 Lafayette St, Manhattan", cuisine: "Italian", leadTime: "2 Months", style: "Milanese chic; colorful and stylish.", category: "Premium", cost: "$120+ pp" },
+  { id: 112, name: "Cipriani Downtown", address: "376 W Broadway, Manhattan", cuisine: "Italian", leadTime: "3 Months", style: "See-and-be-seen; classic Cipriani luxury.", category: "Premium", cost: "$150+ pp" },
+  { id: 113, name: "Mr. Chow", address: "324 E 57th St, Manhattan", cuisine: "Chinese", leadTime: "2 Months", style: "Upscale Beijing cuisine; white-glove service.", category: "Premium", cost: "$130+ pp" },
+  { id: 114, name: "Philippe Chow", address: "33 E 60th St, Manhattan", cuisine: "Chinese", leadTime: "2 Months", style: "Sleek and modern; famous chicken satay.", category: "Premium", cost: "$120+ pp" },
+  { id: 115, name: "Sei Less", address: "156 W 38th St, Manhattan", cuisine: "Asian Fusion", leadTime: "2 Months", style: "Speakeasy vibe; celebrity favorite.", category: "Premium", cost: "$110+ pp" },
+  { id: 116, name: "Jue Lan Club", address: "49 W 20th St, Manhattan", cuisine: "Chinese", leadTime: "1 Month", style: "Limelight church building; artistic and edgy.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 117, name: "Brooklyn Chop House", address: "150 Nassau St, Manhattan", cuisine: "Steak / Asian", leadTime: "2 Months", style: "Dim sum and steaks; large group friendly.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 118, name: "Hunt & Fish Club", address: "125 W 44th St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Mirror and marble; glitzy Midtown power spot.", category: "Premium", cost: "$130+ pp" },
+  { id: 119, name: "Del Frisco's Double Eagle", address: "1221 6th Ave, Manhattan", cuisine: "Steakhouse", leadTime: "3 Months", style: "Massive windows; corporate powerhouse.", category: "Premium", cost: "$140+ pp" },
+  { id: 120, name: "Fogo de Chão", address: "40 W 53rd St, Manhattan", cuisine: "Brazilian Steakhouse", leadTime: "2 Weeks", style: "All-you-can-eat meat; great for very large groups.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 121, name: "Le Coucou", address: "138 Lafayette St, Manhattan", cuisine: "French", leadTime: "3 Months", style: "Elegant, high-end French; romantic atmosphere.", category: "Premium", cost: "$180+ pp" },
+  { id: 122, name: "Majorelle", address: "28 E 63rd St, Manhattan", cuisine: "French / Mediterranean", leadTime: "3 Months", style: "Beautiful garden room; upscale Upper East Side.", category: "Premium", cost: "$160+ pp" },
+  { id: 123, name: "Electric Lemon", address: "33 Hudson Yards, Manhattan", cuisine: "New American", leadTime: "2 Months", style: "Rooftop views; sleek modern health-conscious.", category: "Premium", cost: "$140+ pp" },
+  { id: 124, name: "Laser Wolf", address: "97 Wythe Ave, Brooklyn", cuisine: "Israeli", leadTime: "3 Months", style: "Rooftop skewer house; incredible skyline views.", category: "Mid-Tier", cost: "$85 - $110 pp" },
+  { id: 125, name: "Nubeluz", address: "25 W 28th St, Manhattan", cuisine: "Cocktail Bar / Light Bites", leadTime: "2 Months", style: "Ritz-Carlton rooftop; ultra-luxe views.", category: "Premium", cost: "$150+ pp" },
+  { id: 126, name: "Il Buco", address: "47 Bond St, Manhattan", cuisine: "Italian", leadTime: "2 Months", style: "Rustic wine cellar; romantic and intimate.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 127, name: "Il Buco Alimentari", address: "53 Great Jones St, Manhattan", cuisine: "Italian", leadTime: "2 Months", style: "Market-driven Italian; casual yet refined.", category: "Mid-Tier", cost: "$85 - $110 pp" },
+  { id: 128, name: "Lure Fishbar", address: "142 Mercer St, Manhattan", cuisine: "Seafood", leadTime: "2 Months", style: "Yacht-inspired decor; stylish Soho basement.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 129, name: "Shukette", address: "230 9th Ave, Manhattan", cuisine: "Middle Eastern", leadTime: "2 Months", style: "Open kitchen counter; vibrant and bustling.", category: "Mid-Tier", cost: "$75 - $100 pp" },
+  { id: 130, name: "Shuka", address: "38 MacDougal St, Manhattan", cuisine: "Mediterranean", leadTime: "1 Month", style: "Bright, airy Soho spot; great for brunch/lunch.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 131, name: "Zou Zou's", address: "385 9th Ave, Manhattan", cuisine: "Eastern Mediterranean", leadTime: "2 Months", style: "Manhattan West; trendy and beautifully designed.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 132, name: "Quality Bistro", address: "120 W 55th St, Manhattan", cuisine: "French Steakhouse", leadTime: "2 Months", style: "Busy Midtown brasserie; lush decor.", category: "Mid-Tier", cost: "$100 - $130 pp" },
+  { id: 133, name: "Don Angie", address: "103 Greenwich Ave, Manhattan", cuisine: "Italian-American", leadTime: "4 Months", style: "West Village hotspot; famous lasagna.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 134, name: "Rezdora", address: "27 E 20th St, Manhattan", cuisine: "Italian", leadTime: "3 Months", style: "Emilia-Romagna pasta focus; cozy Flatiron.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 135, name: "Torrisi", address: "275 Mulberry St, Manhattan", cuisine: "Italian", leadTime: "4 Months", style: "Puck Building; grand and highly acclaimed.", category: "Premium", cost: "$150+ pp" },
+  { id: 136, name: "The Nines", address: "9 Great Jones St, Manhattan", cuisine: "Piano Bar / Continental", leadTime: "2 Months", style: "Old-school glamour; red velvet and piano.", category: "Premium", cost: "$120+ pp" },
+  { id: 137, name: "Indochine", address: "430 Lafayette St, Manhattan", cuisine: "French-Vietnamese", leadTime: "2 Months", style: "Iconic 80s glam; tropical wallpaper; fashion crowd.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 138, name: "Peking Duck House", address: "28 Mott St, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Chinatown classic; famous for duck carving.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 139, name: "Hop Kee", address: "21 Mott St, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Basement Cantonese staple; late night.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 140, name: "Wo Hop", address: "17 Mott St, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Iconic basement dive; huge portions.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 141, name: "Great NY Noodletown", address: "28 Bowery, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Late night roasted meats and noodles.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 142, name: "Joe's Shanghai", address: "46 Bowery, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Famous soup dumplings; bustling round tables.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 143, name: "Palma", address: "28 Cornelia St, Manhattan", cuisine: "Italian", leadTime: "2 Months", style: "Stunning garden courtyard; West Village charm.", category: "Mid-Tier", cost: "$85 - $110 pp" },
+  { id: 144, name: "Raoul's", address: "180 Prince St, Manhattan", cuisine: "French", leadTime: "3 Months", style: "Soho institution; lively and tight quarters.", category: "Mid-Tier", cost: "$90 - $120 pp" },
+  { id: 145, name: "The Odeon", address: "145 W Broadway, Manhattan", cuisine: "French / American", leadTime: "1 Month", style: "Tribeca classic; late night bistro vibes.", category: "Mid-Tier", cost: "$70 - $100 pp" },
+  { id: 146, name: "Bubby's", address: "120 Hudson St, Manhattan", cuisine: "American Comfort", leadTime: "1 Month", style: "Tribeca brunch staple; pie and pancakes.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 147, name: "Freemans", address: "Freeman Alley, Manhattan", cuisine: "American", leadTime: "1 Month", style: "Hidden alley entrance; rustic taxidermy decor.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 148, name: "Chinese Tuxedo", address: "5 Doyers St, Manhattan", cuisine: "Chinese", leadTime: "2 Months", style: "Former opera house; chic modern Chinese.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 149, name: "The Tyger", address: "1 Howard St, Manhattan", cuisine: "Southeast Asian", leadTime: "1 Month", style: "Bright, stylish Soho spot; vibrant flavors.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 150, name: "Wayla", address: "100 Forsyth St, Manhattan", cuisine: "Thai", leadTime: "2 Months", style: "LES basement with garden; homestyle Thai.", category: "Mid-Tier", cost: "$65 - $90 pp" },
+  { id: 151, name: "Kimika", address: "40 Kenmare St, Manhattan", cuisine: "Italo-Japanese", leadTime: "1 Month", style: "Unique fusion; Nolita outdoor seating.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 152, name: "Her Name is Han", address: "17 E 31st St, Manhattan", cuisine: "Korean", leadTime: "2 Weeks", style: "Cozy soul food; K-town favorite.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 153, name: "Atoboy", address: "43 E 28th St, Manhattan", cuisine: "Korean", leadTime: "2 Months", style: "Banchan-style tasting menu; casual fine dining.", category: "Mid-Tier", cost: "$75 pp (Prix Fixe)" },
+  { id: 154, name: "Atomix", address: "104 E 30th St, Manhattan", cuisine: "Korean", leadTime: "6 Months", style: "World-class tasting counter; extremely exclusive.", category: "Premium", cost: "$375+ pp" },
+  { id: 155, name: "Jungsik", address: "2 Harrison St, Manhattan", cuisine: "Korean", leadTime: "3 Months", style: "Modern molecular Korean; refined Tribeca.", category: "Premium", cost: "$250+ pp" },
+  { id: 156, name: "Kochi", address: "652 10th Ave, Manhattan", cuisine: "Korean Skewer", leadTime: "2 Months", style: "Hell's Kitchen tasting menu; vibrant.", category: "Premium", cost: "$135+ pp" },
+  { id: 157, name: "Mari", address: "679 9th Ave, Manhattan", cuisine: "Korean Handroll", leadTime: "1 Month", style: "Casual fine dining handrolls; bright space.", category: "Mid-Tier", cost: "$125+ pp" },
+  { id: 158, name: "Jeju Noodle Bar", address: "679 Greenwich St, Manhattan", cuisine: "Korean", leadTime: "2 Months", style: "Michelin-starred ramyun; West Village.", category: "Mid-Tier", cost: "$60 - $90 pp" },
+  { id: 159, name: "Nubiani", address: "315 5th Ave, Manhattan", cuisine: "Korean BBQ", leadTime: "1 Month", style: "K-town upscale BBQ; modern and sleek.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 160, name: "Anto", address: "243 E 58th St, Manhattan", cuisine: "Korean", leadTime: "2 Months", style: "Fine dining Korean; townhouse setting.", category: "Premium", cost: "$150+ pp" },
+  { id: 161, name: "Gaonnuri", address: "1250 Broadway, Manhattan", cuisine: "Korean BBQ", leadTime: "1 Month", style: "Penthouse views; K-town skyline dining.", category: "Premium", cost: "$100+ pp" },
+  { id: 162, name: "Miss Lily's", address: "132 W Houston St, Manhattan", cuisine: "Jamaican", leadTime: "2 Weeks", style: "Vibrant diner style; loud music and jerk chicken.", category: "Budget-Friendly", cost: "$40 - $60 pp" },
+  { id: 163, name: "Red Rooster", address: "310 Lenox Ave, Manhattan", cuisine: "Soul Food", leadTime: "1 Month", style: "Harlem icon; live music downstairs.", category: "Mid-Tier", cost: "$60 - $85 pp" },
+  { id: 164, name: "Sylvia's", address: "328 Malcolm X Blvd, Manhattan", cuisine: "Soul Food", leadTime: "1 Week", style: "Historic Harlem landmark; family friendly.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 165, name: "Melba's", address: "300 W 114th St, Manhattan", cuisine: "Soul Food", leadTime: "1 Week", style: "Cozy Harlem comfort food; famous waffles.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 166, name: "Charles Pan-Fried Chicken", address: "Multiple Locations", cuisine: "Soul Food", leadTime: "1 Week", style: "Counter service legend; best fried chicken.", category: "Budget-Friendly", cost: "$20 - $40 pp" },
+  { id: 167, name: "Tiki Chick", address: "517 Amsterdam Ave, Manhattan", cuisine: "Tacos / Tiki", leadTime: "N/A", style: "Retro tiki bar; $5 fried chicken sandwiches.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 168, name: "5 Napkin Burger", address: "630 9th Ave, Manhattan", cuisine: "American", leadTime: "1 Week", style: "Hell's Kitchen staple; reliable burgers.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 169, name: "Sarabeth's", address: "40 Central Park S, Manhattan", cuisine: "American", leadTime: "2 Weeks", style: "Classic brunch/lunch; Central Park adjacent.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 170, name: "The Loeb Boathouse", address: "Central Park, Manhattan", cuisine: "American", leadTime: "3 Months", style: "On the lake; iconic NYC setting.", category: "Mid-Tier", cost: "$80 - $110 pp" },
+  { id: 171, name: "Tavern on the Green", address: "67th St & Central Park W, Manhattan", cuisine: "American", leadTime: "3 Months", style: "Historic landmark; glittery courtyard.", category: "Premium", cost: "$100 - $130 pp" },
+  { id: 172, name: "Sparks Steak House", address: "210 E 46th St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Old school mob history; classic steak.", category: "Premium", cost: "$120+ pp" },
+  { id: 173, name: "Wolfgang's Steakhouse", address: "4 Park Ave, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Classic porterhouse; vaulted ceilings.", category: "Premium", cost: "$130+ pp" },
+  { id: 174, name: "Benjamin Steakhouse", address: "52 E 41st St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Grand Central adjacent; fireplace room.", category: "Premium", cost: "$130+ pp" },
+  { id: 175, name: "Club A Steakhouse", address: "240 E 58th St, Manhattan", cuisine: "Steakhouse", leadTime: "1 Month", style: "Bi-level space; rich red interior.", category: "Mid-Tier", cost: "$100+ pp" },
+  { id: 176, name: "STK Downtown", address: "26 Little W 12th St, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "High energy; club/lounge vibe.", category: "Premium", cost: "$130+ pp" },
+  { id: 177, name: "STK Midtown", address: "1114 6th Ave, Manhattan", cuisine: "Steakhouse", leadTime: "2 Months", style: "Modern sleek; DJ usually playing.", category: "Premium", cost: "$130+ pp" },
+  { id: 178, name: "Delmonico's", address: "56 Beaver St, Manhattan", cuisine: "Steakhouse", leadTime: "3 Months", style: "Historic; birthplace of Delmonico steak.", category: "Premium", cost: "$140+ pp" },
+  { id: 179, name: "Pietro Nolita", address: "174 Elizabeth St, Manhattan", cuisine: "Italian", leadTime: "2 Weeks", style: "All pink everything; very instagrammable.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 180, name: "While We Were Young", address: "183 W 10th St, Manhattan", cuisine: "New American", leadTime: "1 Month", style: "Small, floral, trendy West Village spot.", category: "Mid-Tier", cost: "$60 - $85 pp" },
+  { id: 181, name: "Rosemary's", address: "18 Greenwich Ave, Manhattan", cuisine: "Italian", leadTime: "2 Weeks", style: "Rooftop garden; bright and airy.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 182, name: "Bar Primi", address: "325 Bowery, Manhattan", cuisine: "Italian", leadTime: "2 Weeks", style: "Casual pasta; bustling corner spot.", category: "Mid-Tier", cost: "$55 - $80 pp" },
+  // --- NEW ADDITIONS (183-228) ---
+  { id: 183, name: "Tamarind Tribeca", address: "99 Hudson St, Manhattan", cuisine: "Indian", leadTime: "1 Month", style: "Michelin-starred; elegant and upscale.", category: "Premium", cost: "$100+ pp" },
+  { id: 184, name: "Bhatti Indian Grill", address: "100 Lexington Ave, Manhattan", cuisine: "Indian", leadTime: "2 Weeks", style: "Authentic North Indian; cozy Murray Hill spot.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 185, name: "Sakagura", address: "211 E 43rd St, Manhattan", cuisine: "Japanese", leadTime: "1 Month", style: "Hidden basement gem; sake specialist.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 186, name: "Café China", address: "59 W 37th St, Manhattan", cuisine: "Sichuan", leadTime: "2 Weeks", style: "1930s Shanghai decor; spicy and stylish.", category: "Mid-Tier", cost: "$60 - $85 pp" },
+  { id: 187, name: "Miss Ada", address: "184 Dekalb Ave, Brooklyn", cuisine: "Mediterranean", leadTime: "1 Month", style: "Fort Greene favorite; lovely backyard.", category: "Mid-Tier", cost: "$65 - $90 pp" },
+  { id: 188, name: "Evelina", address: "211 Dekalb Ave, Brooklyn", cuisine: "Italian", leadTime: "1 Month", style: "Fort Greene bistro; seasonal and rustic.", category: "Mid-Tier", cost: "$70 - $95 pp" },
+  { id: 189, name: "Balaboosta", address: "611 Hudson St, Manhattan", cuisine: "Israeli", leadTime: "1 Month", style: "West Village vibrant Middle Eastern flavors.", category: "Mid-Tier", cost: "$75 - $100 pp" },
+  { id: 190, name: "Han Dynasty Brooklyn", address: "1 Dekalb Ave, Brooklyn", cuisine: "Chinese", leadTime: "2 Weeks", style: "Sichuan spice; large lively hall.", category: "Mid-Tier", cost: "$45 - $65 pp" },
+  { id: 191, name: "Dukem Ethiopian", address: "211 W 147th St, Manhattan", cuisine: "Ethiopian", leadTime: "1 Week", style: "Harlem favorite; traditional platter dining.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 192, name: "Gage & Tollner", address: "372 Fulton St, Brooklyn", cuisine: "Steakhouse", leadTime: "3 Months", style: "Historic revival; oysters and chops.", category: "Premium", cost: "$130+ pp" },
+  { id: 193, name: "Szechuan Gourmet", address: "21 W 39th St, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Midtown lunch staple; spicy Sichuan.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 194, name: "Wu Liang Ye", address: "36 W 48th St, Manhattan", cuisine: "Chinese", leadTime: "1 Week", style: "Classic midtown Sichuan; grand old room.", category: "Mid-Tier", cost: "$40 - $60 pp" },
+  { id: 195, name: "Hao Noodle", address: "401 W 14th St, Manhattan", cuisine: "Chinese", leadTime: "2 Weeks", style: "Stylish room; refined regional dishes.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 196, name: "Cocoron", address: "16 Delancey St, Manhattan", cuisine: "Soba", leadTime: "1 Week", style: "Cozy soba noodle specialist.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 197, name: "Bodhi Kosher", address: "70 Mulberry St, Manhattan", cuisine: "Vegetarian Dim Sum", leadTime: "1 Week", style: "Chinatown classic; plant-based dim sum.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 198, name: "Kopitiam", address: "151 E Broadway, Manhattan", cuisine: "Malaysian", leadTime: "N/A", style: "Counter service; Nyonya cuisine; casual.", category: "Budget-Friendly", cost: "$20 - $40 pp" },
+  { id: 199, name: "Spicy Moon", address: "328 E 6th St, Manhattan", cuisine: "Vegan Chinese", leadTime: "1 Week", style: "Fun, vibrant vegan Szechuan.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 200, name: "Thai Diner", address: "186 Mott St, Manhattan", cuisine: "Thai", leadTime: "1 Month", style: "Retro diner vibe; Thai comfort food.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 201, name: "The Butcher’s Daughter", address: "Multiple Locations", cuisine: "Vegetarian", leadTime: "2 Weeks", style: "Sunny cafe; plant-based health food.", category: "Mid-Tier", cost: "$40 - $60 pp" },
+  { id: 202, name: "Le Botaniste", address: "Multiple Locations", cuisine: "Vegan", leadTime: "N/A", style: "Apothecary style; organic plant-based bowls.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 203, name: "Jajaja Mexicana", address: "Multiple Locations", cuisine: "Vegan Mexican", leadTime: "2 Weeks", style: "Street tacos and nachos; plant-based.", category: "Budget-Friendly", cost: "$35 - $55 pp" },
+  { id: 204, name: "Vanessa’s Dumpling House", address: "Multiple Locations", cuisine: "Chinese", leadTime: "N/A", style: "Quick serve dumplings; extremely casual.", category: "Budget-Friendly", cost: "$15 - $30 pp" },
+  { id: 205, name: "Tick Tock Diner", address: "481 8th Ave, Manhattan", cuisine: "Diner", leadTime: "1 Week", style: "24/7 classic diner near Penn Station.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 206, name: "Hurley’s Irish Pub", address: "232 W 48th St, Manhattan", cuisine: "Pub", leadTime: "2 Weeks", style: "Theater district pub; historic and lively.", category: "Mid-Tier", cost: "$40 - $65 pp" },
+  { id: 207, name: "ASSAIA", address: "Hudson Yards area", cuisine: "Lounge", leadTime: "2 Weeks", style: "Club and lounge atmosphere.", category: "Mid-Tier", cost: "$60 - $90 pp" },
+  { id: 208, name: "David’s", address: "389 Canal St, Manhattan", cuisine: "Middle Eastern", leadTime: "1 Week", style: "Casual Israeli street food.", category: "Budget-Friendly", cost: "$20 - $40 pp" },
+  { id: 209, name: "Das Ethiopian", address: "237 W 47th St, Manhattan", cuisine: "Ethiopian", leadTime: "2 Weeks", style: "Theater district; refined Ethiopian.", category: "Mid-Tier", cost: "$45 - $65 pp" },
+  { id: 210, name: "Roberta’s", address: "261 Moore St, Brooklyn", cuisine: "Pizza", leadTime: "2 Weeks", style: "Bushwick hipster classic; famous bee sting pie.", category: "Mid-Tier", cost: "$45 - $70 pp" },
+  { id: 211, name: "Haenyeo", address: "239 5th Ave, Brooklyn", cuisine: "Korean", leadTime: "1 Month", style: "Park Slope seafood-focused Korean.", category: "Mid-Tier", cost: "$60 - $85 pp" },
+  { id: 212, name: "F&F Pizzeria", address: "459 Court St, Brooklyn", cuisine: "Pizza", leadTime: "N/A", style: "Slice shop by Frankies team; casual.", category: "Budget-Friendly", cost: "$20 - $35 pp" },
+  { id: 213, name: "L&B Spumoni Gardens", address: "2725 86th St, Brooklyn", cuisine: "Pizza / Italian", leadTime: "N/A", style: "Iconic square slice; outdoor seating.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 214, name: "Bunna Cafe", address: "1084 Flushing Ave, Brooklyn", cuisine: "Ethiopian Vegan", leadTime: "1 Week", style: "Bushwick plant-based; coffee ceremony.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 215, name: "Wild East Brewing", address: "623 Sackett St, Brooklyn", cuisine: "Brewery", leadTime: "2 Weeks", style: "Taproom with food pop-ups.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 216, name: "Five Boroughs Brewing", address: "215 47th St, Brooklyn", cuisine: "Brewery", leadTime: "N/A", style: "Sunset Park taproom.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 217, name: "Krispy Pizza", address: "Dyker Heights, Brooklyn", cuisine: "Pizza", leadTime: "N/A", style: "Neighborhood slice shop classic.", category: "Budget-Friendly", cost: "$20 - $35 pp" },
+  { id: 218, name: "Gottlieb’s Restaurant", address: "352 Roebling St, Brooklyn", cuisine: "Kosher Deli", leadTime: "N/A", style: "Williamsburg glatt kosher deli.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 219, name: "Yemen Café", address: "176 Atlantic Ave, Brooklyn", cuisine: "Yemeni", leadTime: "1 Week", style: "Authentic hearty stews and flatbread.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 220, name: "Plant", address: "Williamsburg, Brooklyn", cuisine: "Vegan", leadTime: "2 Weeks", style: "Modern plant-based dining.", category: "Mid-Tier", cost: "$50 - $75 pp" },
+  { id: 221, name: "SriPraPhai", address: "64-13 39th Ave, Queens", cuisine: "Thai", leadTime: "1 Week", style: "Woodside legend; extensive authentic menu.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 222, name: "King of Falafel", address: "30-15 Broadway, Queens", cuisine: "Middle Eastern", leadTime: "N/A", style: "Astoria staple; platters and shawarma.", category: "Budget-Friendly", cost: "$20 - $35 pp" },
+  { id: 223, name: "SingleCut Beersmiths", address: "19-33 37th St, Queens", cuisine: "Brewery", leadTime: "2 Weeks", style: "Astoria taproom with food.", category: "Budget-Friendly", cost: "$30 - $50 pp" },
+  { id: 224, name: "De Hot Pot", address: "112-20 Liberty Ave, Queens", cuisine: "Caribbean", leadTime: "N/A", style: "Trini doubles and roti; casual.", category: "Budget-Friendly", cost: "$15 - $30 pp" },
+  { id: 225, name: "Angel", address: "Jackson Heights, Queens", cuisine: "Indian", leadTime: "1 Week", style: "Vegetarian North Indian; casual.", category: "Budget-Friendly", cost: "$25 - $45 pp" },
+  { id: 226, name: "Dera Restaurant", address: "Jackson Heights, Queens", cuisine: "Pakistani", leadTime: "1 Week", style: "Steam table and grill; casual dining.", category: "Budget-Friendly", cost: "$20 - $40 pp" },
+  { id: 227, name: "Usha Foods", address: "Floral Park, Queens", cuisine: "Indian", leadTime: "N/A", style: "Snacks and sweets; casual vegetarian.", category: "Budget-Friendly", cost: "$15 - $30 pp" },
+  { id: 228, name: "Mombar", address: "25-22 Steinway St, Queens", cuisine: "Egyptian", leadTime: "2 Weeks", style: "Artistic decor by chef; homey vibe.", category: "Mid-Tier", cost: "$40 - $65 pp" },
+];
+// --- Sub-Components ---
+const SidebarItem = ({ item, isSelected, onClick, isFavorite, onToggleFavorite }) => (
+  <button
+    onClick={() => onClick(item.id)}
+    className={`
+      sidebar-row ${isSelected ? 'selected' : ''}
+      w-full text-left px-5 py-3.5 border-b border-stone-200/60 transition-all duration-200 group relative flex items-start gap-2
+    `}
+  >
+    {isSelected && (
+      <div className="absolute left-0 top-0 bottom-0 w-1 bg-sky-400 dark:bg-sky-500"></div>
+    )}
+    <div className="flex-1 min-w-0">
+      <div className="flex justify-between items-start mb-0.5">
+        <h3 className="text-sm font-semibold truncate pr-2 sidebar-title">
+          {item.name}
+        </h3>
+        <span className="text-[10px] sidebar-muted shrink-0 pt-0.5 font-medium">
+          {item.leadTime}
+        </span>
+      </div>
+      <div className="flex items-center justify-between">
+         <span className="text-xs sidebar-muted truncate max-w-[180px]">
+            {item.cuisine} • {item.address}
+         </span>
+         {isSelected && <ChevronRight className="w-4 h-4 text-sky-500 dark:text-sky-400" />}
+      </div>
+    </div>
+    {/* Favorite Star Button */}
+    <div 
+        role="button"
+        onClick={(e) => onToggleFavorite(item.id, e)}
+        className="shrink-0 p-1 rounded-full hover:bg-stone-200 dark:hover:bg-slate-700 transition-colors transition-transform duration-150 ease-out hover:-translate-y-0.5 group"
+    >
+        <Star className={`w-4 h-4 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-stone-300 dark:text-slate-500 group-hover:text-sky-500 dark:group-hover:text-sky-400'}`} />
+    </div>
+  </button>
+);
+const DetailView = ({ venue, onClose, onDelete, venueNotes, onAddNote, onDeleteNote, onToggleFavorite, isFavorite }) => {
+  const [noteText, setNoteText] = useState("");
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  if (!venue) return null;
+  const handleWebsiteClick = () => {
+      window.open(`https://www.google.com/search?q=${encodeURIComponent(venue.name + " NYC")}`, '_blank');
+  };
+  const handleBookClick = () => {
+      const subject = `Booking Request: ${venue.name}`;
+      const body = `Hi XP Team,%0D%0A%0D%0APlease assist with booking ${venue.name} located at ${venue.address}.%0D%0A%0D%0AThank you,`;
+      window.location.href = `mailto:jean.olano@athena.com?subject=${subject}&body=${body}`;
+  };
+  const handleNoteSubmit = (e) => {
+      e.preventDefault();
+      if (!noteText.trim()) return;
+      onAddNote(venue.id, noteText);
+      setNoteText("");
+  };
+  return (
+    <div className="h-full flex flex-col bg-white">
+      {/* Detail Header */}
+      <div className="p-8 border-b border-stone-200 bg-white relative">
+        <div className="md:hidden absolute top-4 right-4">
+            <button onClick={onClose} className="p-2 text-stone-400 bg-stone-100 rounded-full">
+                <X className="w-5 h-5" />
+            </button>
+        </div>
+        <div className="flex items-start justify-between">
+           <div>
+              <div className="flex items-center gap-2 mb-3">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-wider border ${
+                      venue.category === "Premium" ? "bg-stone-100 text-stone-700 border-stone-200" :
+                      venue.category === "Mid-Tier" ? "bg-sky-100 text-sky-800 border-sky-200" :
+                      "bg-teal-50 text-teal-800 border-teal-100"
+                  }`}>
+                      {venue.category}
+                  </span>
+                  <span className="text-[10px] font-semibold text-stone-400 uppercase tracking-wider">
+                      ID #{venue.id.toString().padStart(4, '0')}
+                  </span>
+              </div>
+              <h2 className="text-3xl font-bold text-stone-900 mb-1 tracking-tight">{venue.name}</h2>
+              <div className="flex items-center text-stone-500 text-sm">
+                  <MapPin className="w-4 h-4 mr-1.5 text-stone-400" />
+                  {venue.address}
+              </div>
+           </div>
+            {/* Actions Toolbar */}
+            <div className="hidden md:flex gap-2 relative">
+              <button 
+                onClick={() => setIsMenuOpen(!isMenuOpen)}
+                className="w-11 h-11 inline-flex items-center justify-center text-stone-500 border border-stone-200 rounded-xl bg-white hover:border-stone-300 hover:text-stone-700 shadow-sm transition-transform duration-150 ease-out hover:-translate-y-0.5 btn-glow" 
+                title="More"
+              >
+                  <MoreHorizontal className="w-5 h-5" />
+              </button>
+              {isMenuOpen && (
+                <div className="absolute right-0 top-12 bg-white border border-stone-200 rounded-lg shadow-lg w-48 z-20">
+                  <button
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+                    onClick={() => { onToggleFavorite(venue.id); setIsMenuOpen(false); }}
+                  >
+                    <Star className={`w-4 h-4 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-stone-300'}`} />
+                    {isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                  </button>
+                </div>
+              )}
+              <button 
+                onClick={() => onDelete(venue.id)}
+                className="w-11 h-11 inline-flex items-center justify-center text-rose-500 border border-rose-200 rounded-xl bg-white hover:border-rose-300 hover:bg-rose-50 shadow-sm transition-transform duration-150 ease-out hover:-translate-y-0.5 btn-glow" 
+                title="Delete Venue"
+              >
+                  <Trash2 className="w-5 h-5" />
+              </button>
+           </div>
+        </div>
+      </div>
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto no-scrollbar bg-stone-50">
+            <div className="p-8 max-w-6xl w-full">
+                {/* Key Metrics Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                   <div className="bg-white p-5 rounded-xl border border-stone-200">
+                      <div className="flex items-center gap-2 mb-3 text-stone-400 text-xs font-bold uppercase tracking-wider">
+                         <DollarSign className="w-4 h-4" />
+                         Estimated Cost
+                      </div>
+                      <div className="text-sm font-semibold text-stone-900">{venue.cost}</div>
+                   </div>
+                   <div className="bg-white p-5 rounded-xl border border-stone-200">
+                      <div className="flex items-center gap-2 mb-3 text-stone-400 text-xs font-bold uppercase tracking-wider">
+                         <Calendar className="w-4 h-4" />
+                         Lead Time
+                      </div>
+                      <div className="text-sm font-semibold text-stone-900">{venue.leadTime}</div>
+                   </div>
+                   <div className="bg-white p-5 rounded-xl border border-stone-200">
+                      <div className="flex items-center gap-2 mb-3 text-stone-400 text-xs font-bold uppercase tracking-wider">
+                         <Utensils className="w-4 h-4" />
+                         Cuisine Type
+                      </div>
+                      <div className="text-sm font-semibold text-stone-900">{venue.cuisine}</div>
+                   </div>
+                </div>
+            {/* Content Sections */}
+            <div className="space-y-6">
+                <section>
+                    <h3 className="text-sm font-bold text-stone-900 uppercase tracking-wider mb-3 pb-2 border-b border-stone-200">
+                        Venue Profile
+                    </h3>
+                    <div className="bg-white p-6 rounded-lg border border-stone-200 text-stone-600 leading-relaxed text-sm">
+                        <p className="mb-4">
+                            <span className="font-semibold text-stone-900">Atmosphere & Style:</span><br/>
+                            {venue.style}
+                        </p>
+                        <p>
+                            This venue is categorized as <span className="font-semibold">{venue.category}</span> within our internal directory. 
+                            It is suitable for client-facing events where {venue.cuisine.toLowerCase()} cuisine is appropriate. 
+                            Please ensure booking inquiries are initiated at least {venue.leadTime.toLowerCase()} in advance.
+                        </p>
+                    </div>
+                </section>
+                <section>
+                    <div className="flex items-center justify-between mb-3 pb-2 border-b border-stone-200">
+                        <h3 className="text-sm font-bold text-stone-900 uppercase tracking-wider flex items-center gap-2">
+                            <MessageSquare className="w-4 h-4 text-teal-600" />
+                            Notes
+                        </h3>
+                        <span className="text-xs text-stone-400 font-medium">
+                            {venueNotes?.length || 0} Notes
+                        </span>
+                    </div>
+                    <div className="notes-card border border-stone-200 rounded-xl p-4 space-y-3">
+                        {/* Notes List */}
+                        <div className="notes-list max-h-48 overflow-y-auto p-6 space-y-3 rounded-lg border border-stone-200">
+                            {venueNotes && venueNotes.length > 0 ? (
+                                venueNotes.map((note, index) => (
+                                    <div key={index} className="bg-white p-3 rounded-md shadow-sm border border-stone-100 text-xs relative group">
+                                        {/* Delete Note Button */}
+                <button 
+                    onClick={() => onDeleteNote(venue.id, index)}
+                    className="absolute top-2 right-2 text-stone-300 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity transition-transform duration-150 ease-out hover:-translate-y-0.5"
+                    title="Delete Note"
+                >
+                    <X className="w-3 h-3" />
+                </button>
+                                        <p className="text-stone-700 mb-1 pr-4">{note.text}</p>
+                                        <div className="text-[10px] text-stone-400 text-right">
+                                            {note.date.toLocaleString()}
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="text-center py-6 text-stone-400 text-xs italic">
+                                    No notes yet. Add important details below.
+                                </div>
+                            )}
+                        </div>
+                        {/* Input Area */}
+                        <form onSubmit={handleNoteSubmit} className="p-3 notes-input-card rounded-lg border border-stone-200 flex gap-2">
+                            <input
+                                type="text"
+                                className="flex-1 text-sm border border-stone-200 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white text-stone-800 placeholder-stone-400"
+                                placeholder="Add a note..."
+                                value={noteText}
+                                onChange={(e) => setNoteText(e.target.value)}
+                            />
+                            <button 
+                                type="submit"
+                                className="bg-teal-600 text-white px-3 rounded-md hover:bg-teal-700 transition-colors transition-transform duration-150 ease-out hover:-translate-y-0.5 disabled:opacity-50 btn-glow"
+                                disabled={!noteText.trim()}
+                            >
+                                <Send className="w-4 h-4" />
+                            </button>
+                        </form>
+                    </div>
+                </section>
+            </div>
+            {/* Bottom Actions */}
+            <div className="mt-10 flex flex-col sm:flex-row gap-4">
+                <button 
+                    onClick={handleWebsiteClick}
+                    className="flex-1 h-12 px-6 bg-white border border-stone-200 text-stone-700 text-sm font-bold rounded-lg shadow-sm hover:bg-stone-50 hover:border-stone-300 transition-colors transition-transform duration-150 ease-out hover:-translate-y-0.5 flex items-center justify-center gap-2 btn-glow"
+                >
+                    <ExternalLink className="w-4 h-4 text-stone-600" /> Check Website
+                </button>
+                <button 
+                    onClick={handleBookClick}
+                    className="flex-1 h-12 px-6 bg-teal-800 text-white text-sm font-bold rounded-lg shadow-sm border border-teal-900/40 hover:bg-teal-900 transition-colors transition-transform duration-150 ease-out hover:-translate-y-0.5 flex items-center justify-center gap-2 btn-glow"
+                >
+                    <Mail className="w-4 h-4 text-teal-100" /> Ask XP to Book
+                </button>
+            </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+function App() {
+  const RESTAURANTS_KEY = "restaurantData";
+  const loadRestaurants = () => {
+    try {
+      const raw = localStorage.getItem(RESTAURANTS_KEY);
+      return raw ? JSON.parse(raw) : INITIAL_RESTAURANT_DATA;
+    } catch (e) {
+      return INITIAL_RESTAURANT_DATA;
+    }
+  };
+  const [restaurants, setRestaurants] = useState(() => (typeof window !== "undefined" ? loadRestaurants() : INITIAL_RESTAURANT_DATA));
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedId, setSelectedId] = useState(null);
+  const [isMobileDetailOpen, setIsMobileDetailOpen] = useState(false);
+  const FAVORITES_KEY = "restaurantFavorites";
+  const NOTES_KEY = "restaurantNotes";
+  const reviveNotes = (data) => {
+    const result = {};
+    Object.entries(data || {}).forEach(([id, arr]) => {
+      const key = Number(id);
+      result[key] = (arr || []).map(n => ({ ...n, date: new Date(n.date) }));
+    });
+    return result;
+  };
+  const loadFavorites = () => {
+    try {
+      const raw = localStorage.getItem(FAVORITES_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const loadNotes = (initial) => {
+    try {
+      const raw = localStorage.getItem(NOTES_KEY);
+      if (!raw) return initial;
+      const parsed = reviveNotes(JSON.parse(raw));
+      return { ...initial, ...parsed };
+    } catch (e) {
+      return initial;
+    }
+  };
+  // Initialize Favorites (start empty)
+  const [favorites, setFavorites] = useState(() => (typeof window !== "undefined" ? loadFavorites() : []));
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newVenue, setNewVenue] = useState({ name: '', address: '', cuisine: 'Global', category: 'Mid-Tier', cost: 'Contact for pricing' });
+  // Initialize Notes with default message for "No Private Room" venues
+  const noPrivateRoomNote = { text: "Venue profile states: No private room available.", date: new Date() };
+  // List of IDs that require the "No Private Room" note based on prompt
+  const noPrivateRoomIds = [
+      // List 2 from prompt (Manhattan)
+      185, 186, 184, 189, 191, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209,
+      // (Brooklyn)
+      192, 190, 187, 188, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220,
+      // (Queens)
+      221, 222, 223, 224, 225, 226, 227, 228,
+      // Previous requests
+      89, 55
+  ];
+  const initialNotes = {};
+  noPrivateRoomIds.forEach(id => {
+      initialNotes[id] = [noPrivateRoomNote];
+  });
+  const [notes, setNotes] = useState(() => (typeof window !== "undefined" ? loadNotes(initialNotes) : initialNotes)); 
+  const categories = ["All", "Favorites", "Premium", "Mid-Tier", "Budget-Friendly"];
+  // Persist favorites & notes
+  useEffect(() => {
+    try {
+      localStorage.setItem(RESTAURANTS_KEY, JSON.stringify(restaurants));
+    } catch (e) {}
+  }, [restaurants]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    } catch (e) {}
+  }, [favorites]);
+  useEffect(() => {
+    try {
+      const serializable = {};
+      Object.entries(notes).forEach(([id, arr]) => {
+        serializable[id] = (arr || []).map(n => ({ ...n, date: n.date instanceof Date ? n.date.toISOString() : n.date }));
+      });
+      localStorage.setItem(NOTES_KEY, JSON.stringify(serializable));
+    } catch (e) {}
+  }, [notes]);
+  const toggleFavorite = (id, e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    setFavorites(prev => 
+      prev.includes(id) 
+        ? prev.filter(fId => fId !== id) 
+        : [...prev, id]
+    );
+  };
+  const handleAddSubmit = (e) => {
+    e.preventDefault();
+    if (!newVenue.name || !newVenue.address) return;
+    const newId = Math.max(...restaurants.map(r => r.id)) + 1;
+    const venueToAdd = {
+        id: newId,
+        ...newVenue,
+        leadTime: "N/A",
+        style: "Added manually to directory.",
+    };
+    setRestaurants([venueToAdd, ...restaurants]);
+    setFavorites(prev => [...prev, newId]); // Auto-favorite
+    setSelectedId(newId); // Select it
+    setIsAddModalOpen(false);
+    setNewVenue({ name: '', address: '', cuisine: 'Global', category: 'Mid-Tier', cost: 'Contact for pricing' });
+  };
+  const handleDeleteVenue = (id) => {
+    if (window.confirm("Are you sure you want to remove this venue from the directory?")) {
+      setRestaurants(prev => prev.filter(item => item.id !== id));
+      setFavorites(prev => prev.filter(favId => favId !== id));
+      if (selectedId === id) {
+        setSelectedId(null);
+        setIsMobileDetailOpen(false); // Add this to ensure mobile view closes
+      }
+    }
+  };
+  const handleAddNote = (venueId, text) => {
+      const newNote = { text, date: new Date() };
+      setNotes(prev => ({
+          ...prev,
+          [venueId]: [...(prev[venueId] || []), newNote]
+      }));
+  };
+  const handleDeleteNote = (venueId, noteIndex) => {
+      setNotes(prev => ({
+          ...prev,
+          [venueId]: prev[venueId].filter((_, i) => i !== noteIndex)
+      }));
+  };
+  const filteredData = useMemo(() => {
+    return restaurants.filter(item => {
+      // 1. Category Filter
+      let matchesCategory = false;
+      if (activeCategory === "All") {
+        matchesCategory = true;
+      } else if (activeCategory === "Favorites") {
+        matchesCategory = favorites.includes(item.id);
+      } else {
+        matchesCategory = item.category === activeCategory;
+      }
+      // 2. Search Filter
+      const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          item.cuisine.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          item.address.toLowerCase().includes(searchTerm.toLowerCase());
+      return matchesCategory && matchesSearch;
+    });
+  }, [restaurants, activeCategory, searchTerm, favorites]);
+  // Auto-select logic
+  useEffect(() => {
+    if (filteredData.length > 0) {
+      if (!selectedId || !filteredData.find(i => i.id === selectedId)) {
+        setSelectedId(filteredData[0].id);
+      }
+    } else {
+      setSelectedId(null);
+    }
+  }, [filteredData, selectedId]);
+  const selectedVenue = restaurants.find(item => item.id === selectedId);
+  const handleVenueClick = (id) => {
+    setSelectedId(id);
+    setIsMobileDetailOpen(true);
+  };
+  return (
+    <div className="flex flex-col h-screen bg-stone-50 text-stone-800 font-sans overflow-hidden">
+      {/* App Header */}
+      <header className="shrink-0 bg-teal-900 text-white z-30 relative shadow-md">
+        <div className="px-6 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold tracking-tight uppercase">
+                1745 | Restaurant Directory
+              </h1>
+            </div>
+            <div className="text-xs font-medium text-teal-200">
+                NYC Private Room Dining
+            </div>
+        </div>
+      </header>
+      {/* Main Layout */}
+      <div className="flex flex-1 overflow-hidden relative">
+        {/* --- LEFT SIDEBAR (List) --- */}
+        <aside className="w-full md:w-[380px] flex flex-col border-r border-stone-200 bg-white h-full shrink-0 z-20">
+          {/* Controls */}
+           <div className="p-4 border-b border-stone-200 bg-stone-50 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                 <div className="relative group flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+                    <input
+                      type="text"
+                      className="block w-full h-10 pl-10 pr-3 border border-stone-200 rounded-lg bg-white text-sm text-stone-600 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-200 focus:border-stone-300 transition-shadow"
+                      placeholder="Search 220+ venues..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                  </div>
+                  <button 
+                    onClick={() => setIsAddModalOpen(true)}
+                    className="px-4 py-2 bg-teal-800 text-white rounded-md hover:bg-teal-900 transition-colors transition-transform duration-150 ease-out hover:-translate-y-0.5 flex items-center gap-2 text-sm font-bold shadow-sm shrink-0 btn-glow"
+                    title="Add Venue Manually"
+                  >
+                      <Plus className="w-4 h-4" />
+                      <span>Add Venue</span>
+                  </button>
+             </div>
+              <div className="flex items-center gap-2">
+                  <Filter className="w-3 h-3 text-stone-400" />
+                  <div className="flex gap-1 overflow-x-auto no-scrollbar flex-1">
+                      {categories.map((cat) => (
+                        <button
+                          key={cat}
+                          onClick={() => setActiveCategory(cat)}
+                          className={`
+                            whitespace-nowrap px-2.5 py-1 rounded text-[10px] uppercase font-bold tracking-wide transition-all border flex items-center gap-1 transition-transform duration-150 ease-out hover:-translate-y-0.5 btn-glow
+                            ${activeCategory === cat 
+                              ? 'bg-teal-800 text-white border-teal-800' 
+                              : 'bg-white text-stone-500 border-stone-200 hover:border-stone-300 hover:bg-stone-50'}
+                          `}
+                        >
+                          {cat === "Favorites" && <Star className={`w-3 h-3 ${activeCategory === cat ? 'fill-white' : 'fill-stone-400 text-stone-400'}`} />}
+                          {cat === "Budget-Friendly" ? "Budget" : cat}
+                        </button>
+                      ))}
+                  </div>
+              </div>
+          </div>
+          {/* List */}
+          <div className="flex-1 overflow-y-auto no-scrollbar bg-white">
+            {filteredData.length > 0 ? (
+              <div className="divide-y divide-stone-100">
+                {filteredData.map(item => (
+                  <SidebarItem 
+                    key={item.id} 
+                    item={item} 
+                    isSelected={selectedId === item.id} 
+                    isFavorite={favorites.includes(item.id)}
+                    onToggleFavorite={toggleFavorite}
+                    onClick={handleVenueClick} 
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-64 text-center px-6">
+                {activeCategory === "Favorites" ? (
+                    <>
+                        <Star className="w-10 h-10 text-stone-200 mb-3" />
+                        <p className="text-sm font-medium text-stone-500">No favorites yet</p>
+                        <p className="text-xs text-stone-400 mt-1">Click the star icon or add a venue manually to save it here.</p>
+                    </>
+                ) : (
+                    <>
+                        <Search className="w-10 h-10 text-stone-200 mb-3" />
+                        <p className="text-sm font-medium text-stone-500">No results found</p>
+                    </>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="p-2 text-center border-t border-stone-100 text-[10px] text-stone-400 bg-stone-50">
+             {filteredData.length} Venues Listed
+          </div>
+        </aside>
+        {/* --- RIGHT MAIN (Detail) --- */}
+        <main className={`
+          flex-1 bg-stone-50 relative
+          ${isMobileDetailOpen ? 'fixed inset-0 z-50' : 'hidden md:block'}
+        `}>
+          {selectedVenue ? (
+             <DetailView 
+                venue={selectedVenue} 
+                onClose={() => setIsMobileDetailOpen(false)} 
+                onDelete={handleDeleteVenue}
+                venueNotes={notes[selectedVenue.id]}
+                onAddNote={handleAddNote}
+                onDeleteNote={handleDeleteNote}
+                onToggleFavorite={toggleFavorite}
+                isFavorite={favorites.includes(selectedVenue.id)}
+             />
+          ) : (
+             <div className="h-full flex items-center justify-center bg-stone-50 text-stone-400">
+                 <p>Select a venue to view profile</p>
+             </div>
+          )}
+        </main>
+        {/* --- ADD VENUE MODAL --- */}
+        {isAddModalOpen && (
+            <div className="absolute inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+                <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+                    <div className="px-6 py-4 border-b border-stone-200 flex justify-between items-center bg-stone-50">
+                        <h3 className="text-lg font-bold text-stone-800">Add New Venue</h3>
+                        <button onClick={() => setIsAddModalOpen(false)} className="text-stone-400 hover:text-stone-600">
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+                    <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
+                        <div>
+                            <label className="block text-xs font-bold text-stone-500 uppercase tracking-wider mb-1">Restaurant Name *</label>
+                            <input 
+                                type="text" 
+                                required
+                                className="w-full border border-stone-300 rounded-md p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                                value={newVenue.name}
+                                onChange={e => setNewVenue({...newVenue, name: e.target.value})}
+                                placeholder="e.g. The Grill"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-stone-500 uppercase tracking-wider mb-1">Address *</label>
+                            <input 
+                                type="text" 
+                                required
+                                className="w-full border border-stone-300 rounded-md p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                                value={newVenue.address}
+                                onChange={e => setNewVenue({...newVenue, address: e.target.value})}
+                                placeholder="e.g. 99 E 52nd St"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-bold text-stone-500 uppercase tracking-wider mb-1">Category</label>
+                                <select 
+                                    className="w-full border border-stone-300 rounded-md p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none bg-white"
+                                    value={newVenue.category}
+                                    onChange={e => setNewVenue({...newVenue, category: e.target.value})}
+                                >
+                                    <option value="Premium">Premium</option>
+                                    <option value="Mid-Tier">Mid-Tier</option>
+                                    <option value="Budget-Friendly">Budget-Friendly</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-stone-500 uppercase tracking-wider mb-1">Cuisine</label>
+                                <input 
+                                    type="text" 
+                                    className="w-full border border-stone-300 rounded-md p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                                    value={newVenue.cuisine}
+                                    onChange={e => setNewVenue({...newVenue, cuisine: e.target.value})}
+                                />
+                            </div>
+                        </div>
+                        <div className="pt-2">
+                            <button 
+                                type="submit" 
+                                className="w-full bg-teal-800 text-white font-bold py-3 rounded-md hover:bg-teal-900 transition-colors flex items-center justify-center gap-2"
+                            >
+                                <Star className="w-4 h-4 fill-white" /> Add & Favorite
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+  </script>
+</body>
+</html>
